@@ -27,9 +27,10 @@ def read_labeled_xvg(path: str | Path) -> dict[str, np.ndarray]:
     legends, values = read_xvg(path)
     if values.ndim != 2 or values.shape[1] < 2:
         raise ValueError(f"{path}: expected time plus at least one value column")
-    if len(legends) != values.shape[1] - 1:
+    n_legends = sum(bool(legend) for legend in legends)
+    if n_legends != values.shape[1] - 1:
         raise ValueError(
-            f"{path}: expected {values.shape[1] - 1} legends, found {len(legends)}"
+            f"{path}: expected {values.shape[1] - 1} non-empty legends, found {n_legends}"
         )
     if not np.all(np.isfinite(values)):
         raise ValueError(f"{path}: nonfinite XVG value")

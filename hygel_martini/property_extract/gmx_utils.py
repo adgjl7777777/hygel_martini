@@ -1,7 +1,6 @@
 import subprocess
 import os
-import re
-import numpy as np
+from .timeseries import read_xvg
 
 def run_gmx(cmd, input_text=None, cwd=None):
     """
@@ -37,33 +36,10 @@ def run_gmx(cmd, input_text=None, cwd=None):
     return proc.stdout
 
 def parse_xvg(xvg_file):
-    """
-    Parse an .xvg file and return a dictionary of data.
-    """
-    data = []
-    labels = []
-    with open(xvg_file, 'r') as f:
-        for line in f:
-            if line.startswith('@'):
-                if 's' in line and 'legend' in line:
-                    match = re.search(r'legend "(.*)"', line)
-                    if match:
-                        labels.append(match.group(1))
-            elif not line.startswith(('#', '@')):
-                parts = line.split()
-                if parts:
-                    data.append([float(x) for x in parts])
-    
-    if len(data) == 0:
-        raise ValueError(f"No numeric data found in {xvg_file}")
-    data = np.array(data)
-    if data.ndim == 1:
-        data = data.reshape(-1, 1)
-    result = {'time': data[:, 0]}
-    n_cols = data.shape[1] - 1
-    for i in range(n_cols):
-        label = labels[i] if i < len(labels) else f"col{i+1}"
+    """Parse a GROMACS time-series XVG into a dictionary of named columns."""
+    legends, data = read_xvg(xvg_file)
+    result = {"time": data[:, 0]}
+    for i in range(data.shape[1] - 1):
+        label = legends[i] if i < len(legends) and legends[i] else f"col{i+1}"
         result[label] = data[:, i + 1]
-    if len(labels) > n_cols:
-        raise ValueError(f"xvg legend ({len(labels)} entries) exceeds data columns ({n_cols})")
     return result
