@@ -7,6 +7,7 @@ uncertainty, but they are not independent network realizations.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -15,11 +16,11 @@ import numpy as np
 def read_xvg(path: str | Path) -> tuple[list[str], np.ndarray]:
     """Read numeric XVG data and return ``(legends, array)``.
 
-    Comment/directive lines are ignored except for ``legend`` labels.  The
-    first numeric column is normally time, but this function does not assign
-    semantic meaning to columns.
+    A Grace ``@ sN legend`` labels the zero-based ordinate N, regardless
+    of directive order. Missing labels before the highest labelled column
+    are represented by empty strings. The first column is the abscissa.
     """
-    legends: list[str] = []
+    legend_by_index: dict[int, str] = {}
     rows: list[list[float]] = []
     width: int | None = None
     for line_no, raw in enumerate(Path(path).read_text(errors="replace").splitlines(), 1):
@@ -27,8 +28,9 @@ def read_xvg(path: str | Path) -> tuple[list[str], np.ndarray]:
         if not line:
             continue
         if line.startswith("@"):
-            if " legend " in line and '"' in line:
-                legends.append(line.split('"', 1)[1].rsplit('"', 1)[0])
+            match = re.fullmatch(r'@\s+s(\d+)\s+legend\s+"(.*)"', line)
+            if match:
+                legend_by_index[int(match.group(1))] = match.group(2)
             continue
         if line.startswith("#"):
             continue
@@ -43,6 +45,14 @@ def read_xvg(path: str | Path) -> tuple[list[str], np.ndarray]:
         rows.append(row)
     if not rows:
         raise ValueError(f"no numeric XVG rows: {path}")
+    n_ordinates = len(rows[0]) - 1
+    if legend_by_index:
+        last = max(legend_by_index)
+        if last >= n_ordinates:
+            raise ValueError(f"{path}: series s{last} has no matching data column")
+        legends = [legend_by_index.get(i, "") for i in range(last + 1)]
+    else:
+        legends = []
     return legends, np.asarray(rows, dtype=float)
 
 
